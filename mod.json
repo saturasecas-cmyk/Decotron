@@ -1,0 +1,44 @@
+{
+    "geode": "6.1.0",
+    "gd": { "win": "2.2091", "android": "2.2091", "mac": "2.2091", "ios": "2.2091" },
+    "id": "saturasecas.decotron",
+    "name": "Decotron",
+    "version": "v1.0.0",
+    "developer": "saturasecas",
+    "description": "Decora niveles con IA según un prompt: una zona o el nivel entero, y copia tus decos.",
+    "tags": ["editor"],
+    "settings": {
+        "server-url": {
+            "type": "string",
+            "name": "Servidor",
+            "default": "https://decotron.saturasecas.workers.dev"
+        },
+        "access-key": {
+            "type": "string",
+            "name": "Clave",
+            "description": "La clave de tu servidor Decotron. Sin ella el modo IA no funciona.",
+            "default": ""
+        },
+        "max-objects": {
+            "type": "int",
+            "name": "Máximo de objetos por generación",
+            "default": 6000, "min": 100, "max": 40000
+        },
+        "first-channel": {
+            "type": "int",
+            "name": "Primer canal de color",
+            "description": "La IA usa 4 canales de color seguidos desde este.",
+            "default": 900, "min": 1, "max": 995
+        },
+        "editor-layer": {
+            "type": "int",
+            "name": "Capa del editor para la deco",
+            "default": 0, "min": 0, "max": 500
+        },
+        "glow-offset": {
+            "type": "int",
+            "name": "Distancia del glow al bloque",
+            "default": 30, "min": 0, "max": 45
+        }
+    }
+}
