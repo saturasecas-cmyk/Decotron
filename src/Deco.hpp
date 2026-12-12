@@ -1,5 +1,6 @@
 #pragma once
 #include <Geode/Geode.hpp>
+#include "Engine.hpp"
 #include <optional>
 #include <string>
 #include <utility>
@@ -7,14 +8,6 @@
 
 namespace deco {
     using Fields = std::vector<std::pair<int, std::string>>;
-
-    struct Theme {
-        std::string name;
-        cocos2d::ccColor3B background, ground, line, primary, secondary, glow, air;
-        std::string outline, fill, top, airType;
-        float glowStrength = 0.f, airDensity = 0.f, airScale = 1.f;
-        bool pillars = false;
-    };
 
     // Objeto de una muestra de deco, guardado respecto a su bloque mas cercano
     struct Piece {
@@ -33,11 +26,11 @@ namespace deco {
         std::vector<int> ids;      // uniqueID de los objetos de la muestra
     };
 
-    Theme parseTheme(matjson::Value const& v);
+    engine::Spec parseTheme(matjson::Value const& v);
     std::string describeLayout(LevelEditorLayer* editor, std::optional<cocos2d::CCRect> const& zone);
 
     // Todas devuelven cuantos objetos han puesto. zone vacia = nivel entero
-    int applyTheme(LevelEditorLayer* editor, Theme const& theme, std::optional<cocos2d::CCRect> const& zone);
+    int applyTheme(LevelEditorLayer* editor, engine::Spec const& theme, std::optional<cocos2d::CCRect> const& zone);
     geode::Result<std::string> saveSample(LevelEditorLayer* editor);
     geode::Result<int> traceSample(LevelEditorLayer* editor, std::optional<cocos2d::CCRect> const& zone);
     geode::Result<int> mosaicSample(LevelEditorLayer* editor, cocos2d::CCRect const& zone);

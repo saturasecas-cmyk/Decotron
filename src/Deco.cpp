@@ -15,7 +15,7 @@ namespace deco {
 namespace {
     constexpr float CELL = 30.f;
     // Claves del formato de objeto de GD
-    constexpr int ID = 1, X = 2, Y = 3, ROT = 6, COLOR = 21, DETAIL = 22, ZLAYER = 24,
+    constexpr int ID = 1, X = 2, Y = 3, FLIP_Y = 5, NO_GLOW = 96, ROT = 6, COLOR = 21, DETAIL = 22, ZLAYER = 24,
                   ZORDER = 25, EDITOR_LAYER = 20, LINKED = 108, NO_TOUCH = 121,
                   SCALE_X = 128, SCALE_Y = 129;
 
@@ -95,7 +95,7 @@ namespace {
     struct Batch {
         LevelEditorLayer* editor;
         std::string data;
-        std::set<std::tuple<std::string, int, int, int>> seen;
+        std::set<std::tuple<std::string, int, int, int, std::string, std::string>> seen;
         int count = 0;
         int limit = static_cast<int>(Mod::get()->getSettingValue<int64_t>("max-objects"));
 
@@ -103,7 +103,8 @@ namespace {
             if (count >= limit) return false;
             auto key = std::make_tuple(
                 field(f, ID), static_cast<int>(std::round(numField(f, X))),
-                static_cast<int>(std::round(numField(f, Y))), static_cast<int>(numField(f, ROT))
+                static_cast<int>(std::round(numField(f, Y))), static_cast<int>(numField(f, ROT)),
+                field(f, COLOR), field(f, SCALE_X)
             );
             if (!seen.insert(key).second) return false;
             data += join(f);
@@ -143,75 +144,57 @@ namespace {
         return mask;
     }
 
-    void setChannel(LevelEditorLayer* editor, int id, ccColor3B color, bool blending) {
+    void setChannel(LevelEditorLayer* editor, int id, engine::RGB c, bool blending, float opacity = 1.f) {
         auto action = editor->m_effectManager->getColorAction(id);
         if (!action) return;
+        ccColor3B color { static_cast<GLubyte>(c.r), static_cast<GLubyte>(c.g), static_cast<GLubyte>(c.b) };
         action->m_color = color;
         action->m_fromColor = color;
         action->m_toColor = color;
         action->m_blending = blending;
-    }
-
-    std::vector<int> fillIds(std::string const& f) {
-        static std::map<std::string, int> const ids {
-            { "black", 90 }, { "brick", 269 }, { "chipped", 263 }, { "pattern", 1142 },
-            { "glass", 841 }, { "mech", 1100 }, { "cracked", 1869 }, { "wood", 1878 },
-            { "squares", 1820 },
-        };
-        auto it = ids.find(f);
-        return it == ids.end() ? std::vector<int>{} : std::vector<int>{ it->second };
-    }
-
-    std::vector<int> topIds(std::string const& t) {
-        if (t == "grass") return { 752, 753, 754 };
-        if (t == "crystal") return { 1461, 1462, 1463, 1464 };
-        if (t == "rock") return { 1348, 1349, 1350, 1351 };
-        if (t == "wavy") return { 62, 63, 64 };
-        return {};
-    }
-
-    std::vector<int> airIds(std::string const& t) {
-        if (t == "clouds") return { 129, 130, 131 };
-        if (t == "pulses") return { 50, 51, 52, 53, 54 };
-        if (t == "crystals") return { 1461, 1462, 1463, 1464 };
-        if (t == "rocks") return { 1348, 1349, 1350, 1351 };
-        if (t == "arrows") return { 1766, 1768 };
-        return {};
+        action->m_fromOpacity = opacity;
     }
 }
 
-Theme parseTheme(matjson::Value const& v) {
-    auto color = [&](char const* key) {
-        ccColor3B c { 255, 255, 255 };
-        if (auto arr = v[key].asArray(); arr && arr.unwrap().size() == 3) {
-            auto& a = arr.unwrap();
-            c.r = static_cast<GLubyte>(a[0].asInt().unwrapOr(255));
-            c.g = static_cast<GLubyte>(a[1].asInt().unwrapOr(255));
-            c.b = static_cast<GLubyte>(a[2].asInt().unwrapOr(255));
-        }
-        return c;
+engine::Spec parseTheme(matjson::Value const& v) {
+    engine::Spec spec;
+    auto style = [](matjson::Value const& from, engine::Style& out) {
+        auto read = [&](char const* key, std::string& target) {
+            target = from[key].asString().unwrapOr(std::string(target));
+        };
+        read("block", out.block);
+        read("line", out.line);
+        read("surface", out.surface);
+        read("ceiling", out.ceiling);
+        read("backdrop", out.backdrop);
+        read("air", out.air);
+        read("supports", out.supports);
     };
-    auto str = [&](char const* key) { return v[key].asString().unwrapOr("none"); };
-    auto num = [&](char const* key, double d) { return static_cast<float>(v[key].asDouble().unwrapOr(d)); };
+    auto color = [&](char const* key, engine::RGB& out) {
+        auto arr = v[key].asArray();
+        if (!arr || arr.unwrap().size() != 3) return;
+        auto& a = arr.unwrap();
+        out.r = static_cast<int>(a[0].asInt().unwrapOr(out.r));
+        out.g = static_cast<int>(a[1].asInt().unwrapOr(out.g));
+        out.b = static_cast<int>(a[2].asInt().unwrapOr(out.b));
+    };
 
-    Theme t;
-    t.name = str("name");
-    t.background = color("background");
-    t.ground = color("ground");
-    t.line = color("line");
-    t.primary = color("primary");
-    t.secondary = color("secondary");
-    t.glow = color("glow");
-    t.air = color("air");
-    t.outline = str("outline");
-    t.fill = str("fill");
-    t.top = str("top");
-    t.airType = str("airType");
-    t.glowStrength = num("glowStrength", 0.6);
-    t.airDensity = num("airDensity", 0.3);
-    t.airScale = num("airScale", 1.0);
-    t.pillars = v["pillars"].asBool().unwrapOr(false);
-    return t;
+    style(v, spec);
+    spec.name = v["name"].asString().unwrapOr("Tema");
+    spec.glow = static_cast<float>(v["glow"].asDouble().unwrapOr(0.7));
+    spec.density = static_cast<float>(v["density"].asDouble().unwrapOr(0.6));
+    color("background", spec.bg);
+    color("primary", spec.primary);
+    color("accent", spec.accent);
+    color("glowColor", spec.glowColor);
+    if (auto sections = v["sections"].asArray()) {
+        for (auto const& item : sections.unwrap()) {
+            engine::Style extra = spec;
+            style(item, extra);
+            spec.sections.push_back(extra);
+        }
+    }
+    return spec;
 }
 
 std::string describeLayout(LevelEditorLayer* editor, std::optional<CCRect> const& zone) {
@@ -230,101 +213,59 @@ std::string describeLayout(LevelEditorLayer* editor, std::optional<CCRect> const
     );
 }
 
-int applyTheme(LevelEditorLayer* editor, Theme const& theme, std::optional<CCRect> const& zone) {
-    auto objects = allObjects(editor);
-    std::vector<GameObject*> targets;
-    for (auto o : objects) {
-        if (isGameplay(o) && inZone(zone, o->getPosition())) targets.push_back(o);
+int applyTheme(LevelEditorLayer* editor, engine::Spec const& theme, std::optional<CCRect> const& zone) {
+    std::vector<engine::Cell> all, targets;
+    GameObject* reference = nullptr;
+    for (auto o : allObjects(editor)) {
+        if (!isGameplay(o)) continue;
+        auto rect = o->getObjectRect();
+        int type = o->m_objectType == GameObjectType::Hazard ? 1
+                 : o->m_objectType == GameObjectType::Slope ? 2 : 0;
+        engine::Cell cell { o->getPositionX(), o->getPositionY(), rect.size.width, rect.size.height, type };
+        all.push_back(cell);
+        if (inZone(zone, o->getPosition())) {
+            targets.push_back(cell);
+            reference = o;
+        }
     }
     if (targets.empty()) return 0;
-    auto solids = solidCells(objects);
-    auto offset = saveOffset(editor, targets.front());
-
-    int base = static_cast<int>(Mod::get()->getSettingValue<int64_t>("first-channel"));
-    int primary = base, secondary = base + 1, glow = base + 2, air = base + 3;
-    setChannel(editor, primary, theme.primary, false);
-    setChannel(editor, secondary, theme.secondary, false);
-    setChannel(editor, glow, theme.glow, true);
-    setChannel(editor, air, theme.air, true);
-    // Fondo y suelo solo cambian si se decora el nivel entero
-    if (!zone) {
-        setChannel(editor, 1000, theme.background, false);
-        setChannel(editor, 1001, theme.ground, false);
-        setChannel(editor, 1002, theme.line, true);
-    }
+    auto offset = saveOffset(editor, reference);
 
     Batch batch { editor };
+    auto out = engine::generate(theme, targets, all, std::random_device{}(), batch.limit);
+
+    int base = static_cast<int>(Mod::get()->getSettingValue<int64_t>("first-channel"));
+    for (int i = 0; i < engine::CHANNELS; ++i) {
+        bool glow = i == engine::GLOW;
+        setChannel(editor, base + i, out.colors[i], glow, glow ? out.glowOpacity : 1.f);
+    }
+    // Fondo y suelo solo cambian si se decora el nivel entero
+    if (!zone) {
+        setChannel(editor, 1000, out.background, false);
+        setChannel(editor, 1001, out.ground, false);
+        setChannel(editor, 1002, out.groundLine, true);
+    }
+
     int layer = static_cast<int>(Mod::get()->getSettingValue<int64_t>("editor-layer"));
-    auto put = [&](int id, CCPoint p, int channel, int zlayer, int zorder,
-                   float rot = 0.f, float sx = 1.f, float sy = 1.f) {
+    for (auto const& item : out.items) {
+        int channel = base + item.channel;
         batch.add({
-            { ID, numToString(id) },
-            { X, numToString(p.x - offset.x) },
-            { Y, numToString(p.y - offset.y) },
-            { ROT, numToString(rot) },
+            { ID, numToString(item.id) },
+            { X, numToString(item.x - offset.x) },
+            { Y, numToString(item.y - offset.y) },
+            { FLIP_Y, item.flipY ? "1" : "0" },
+            { ROT, numToString(item.rot) },
             { COLOR, numToString(channel) },
             { DETAIL, numToString(channel) },
-            { ZLAYER, numToString(zlayer) },
-            { ZORDER, numToString(zorder) },
+            { ZLAYER, numToString(item.zlayer) },
+            { ZORDER, numToString(item.zorder) },
             { EDITOR_LAYER, numToString(layer) },
+            { NO_GLOW, "1" },
             { NO_TOUCH, "1" },
-            { SCALE_X, numToString(sx) },
-            { SCALE_Y, numToString(sy) },
+            { SCALE_X, numToString(item.sx) },
+            { SCALE_Y, numToString(item.sy) },
         });
-    };
-
-    std::mt19937 rng(std::random_device{}());
-    auto pickId = [&](std::vector<int> const& ids) { return ids[rng() % ids.size()]; };
-    std::uniform_real_distribution<float> chance(0.f, 1.f);
-
-    auto fills = fillIds(theme.fill);
-    auto tops = topIds(theme.top);
-    float glowDist = static_cast<float>(Mod::get()->getSettingValue<int64_t>("glow-offset"));
-    std::map<int, float> highest; // columna -> altura del bloque mas alto
-
-    for (auto o : targets) {
-        auto p = o->getPosition();
-        auto cell = cellOf(p);
-        auto& high = highest.try_emplace(cell.first, p.y).first->second;
-        high = std::max(high, p.y);
-        if (o->m_objectType != GameObjectType::Solid) continue;
-
-        int mask = neighborMask(solids, cell);
-        if (!fills.empty()) put(pickId(fills), p, primary, 3, 10);
-
-        // Bordes: un cuadrado de color aplastado, solo en las caras al aire
-        struct Side { int bit; float dx, dy, rot; };
-        for (auto s : { Side{1, 0, 1, 0}, Side{2, 1, 0, 90}, Side{4, 0, -1, 180}, Side{8, -1, 0, 270} }) {
-            if (mask & s.bit) continue;
-            if (theme.outline == "lines") {
-                put(211, { p.x + s.dx * 14.f, p.y + s.dy * 14.f }, secondary, 5, 5, s.rot, 1.f, 0.08f);
-            }
-            if (theme.glowStrength > 0.05f && chance(rng) < theme.glowStrength) {
-                put(503, { p.x + s.dx * glowDist, p.y + s.dy * glowDist }, glow, 1, 0, s.rot);
-            }
-        }
-        if (!(mask & 1) && !tops.empty() && chance(rng) < 0.6f) {
-            put(pickId(tops), { p.x, p.y + CELL * 0.75f }, secondary, 3, 0, 0.f, 0.6f, 0.6f);
-        }
-        if (theme.pillars && !(mask & 4) && cell.first % 3 == 0) {
-            int steps = 0;
-            for (float y = p.y - CELL; y >= 105.f && steps < 10; y -= CELL, ++steps) {
-                if (solids.count(cellOf({ p.x, y }))) break;
-                put(211, { p.x, y }, primary, 1, -5, 0.f, 0.25f, 1.f);
-            }
-        }
     }
-
-    auto airs = airIds(theme.airType);
-    if (!airs.empty()) {
-        for (auto& [column, high] : highest) {
-            if (column % 3 != 0 || chance(rng) >= theme.airDensity) continue;
-            CCPoint p { column * CELL + 15.f, high + 90.f + chance(rng) * 120.f };
-            float scale = theme.airScale * (0.7f + chance(rng) * 0.6f);
-            put(pickId(airs), p, air, 1, -10, 0.f, scale, scale);
-        }
-    }
-
     return batch.commit();
 }
 

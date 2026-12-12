@@ -1,50 +1,78 @@
-// Decotron: convierte un prompt en un "tema" de decoración que el mod aplica al nivel.
-const MODELS = ["@cf/meta/llama-3.3-70b-instruct-fp8-fast", "@cf/meta/llama-4-scout-17b-16e-instruct"];
+// Decotron: la IA hace de director de arte y elige el diseño; el mod coloca los objetos.
+const MODELS = ["@cf/meta/llama-3.3-70b-instruct-fp8-fast", "@cf/openai/gpt-oss-120b"];
 
-const OUTLINE = ["none", "lines"];
-const FILL = ["none", "black", "brick", "chipped", "pattern", "glass", "mech", "cracked", "wood", "squares"];
-const TOP = ["none", "grass", "crystal", "rock", "wavy"];
-const AIR = ["none", "clouds", "pulses", "crystals", "rocks", "arrows"];
+const OPTIONS = {
+  block: ["bevel", "bricks", "frame", "stripes", "dots", "panels", "flat"],
+  line: ["thin", "thick", "double"],
+  surface: ["none", "grass", "bushes", "crystals", "spikes", "thorns", "water"],
+  ceiling: ["none", "chains", "spikes", "crystals"],
+  backdrop: ["none", "pillars", "city", "mountains", "gears", "rings", "crystals", "clouds"],
+  air: ["none", "particles", "clouds", "pulses", "gears", "rings", "swirls"],
+  supports: ["none", "beams", "chains"],
+};
 
-const SYSTEM = `You are a Geometry Dash level decoration art director.
-Given the user's request (often in Spanish) and a summary of the level layout, answer ONLY with a JSON object:
-{"name": string,
- "background": [r,g,b], "ground": [r,g,b], "line": [r,g,b],
- "primary": [r,g,b], "secondary": [r,g,b], "glow": [r,g,b], "air": [r,g,b],
- "outline": ${JSON.stringify(OUTLINE)},
- "fill": ${JSON.stringify(FILL)},
- "top": ${JSON.stringify(TOP)},
- "glowStrength": 0..1,
- "airType": ${JSON.stringify(AIR)},
- "airDensity": 0..1,
- "airScale": 0.4..2,
- "pillars": true|false}
-For the list-valued fields choose exactly one string from the list. primary colors the block fill, secondary the pieces on top of surfaces and the pillars.
-Keep the background dark enough for gameplay to stay readable and make the palette coherent with the request.`;
+const SYSTEM = `You are an expert Geometry Dash level decorator acting as art director. The user writes in Spanish.
+You design the decoration; an engine places the objects (block design, outlines, outer glow, surface and ceiling detail, supports, parallax-like backdrop, air deco).
+
+BASICS
+- One clear theme. Every choice must support it.
+- Readability first: the player must instantly tell what is solid or deadly. Outlines are very light, block fill is mid-dark, background is darkest.
+- Palette: one dominant hue for structures, one accent (analogous for calm themes, complementary for energetic ones), background a very dark desaturated version of the dominant or its neighbour. Avoid pure saturated primaries everywhere.
+- Glow gives light and mood: strong (0.7-1) for neon, night, magic; soft (0.2-0.4) for nature, stone, retro; 0 for flat minimal.
+
+ADVANCED
+- Depth through layers: a low-contrast backdrop with large silhouettes, then gameplay, then small details.
+- Contrast of scale: big calm shapes behind, small crisp details near the gameplay.
+- Breathing space: density 0.4-0.7 usually. High density only if asked ("cargado", "extreme"), low for "minimalista", "limpio".
+- Surface detail must not look like a hazard: do not use spikes/thorns on top surfaces unless the theme is dangerous.
+- grass and bushes are only for living nature, never for lava, factory, city, space or ice.
+- Coherent materials: cave=crystals+pillars or crystals; nature/forest=grass or bushes+mountains+clouds; factory/mech=frame or panels+gears+chains supports; city/cyber/neon=stripes or dots+city+pulses+beams; space=flat or dots+rings+particles+strong glow; temple/castle=bricks+pillars+chains; lava/hell=bevel or bricks+mountains or gears+chains; sky/heaven=flat+clouds+beams, soft bright accent; ice=bevel+crystals; underwater=water surface+rings or swirls+particles; synthwave=stripes+mountains+pink/cyan.
+- Progression: long levels should evolve. If the layout is longer than 80 cells, add 1-3 "sections" that change block, surface, backdrop, air or ceiling while keeping the same theme and palette.
+- If the user names a famous level or creator style, translate it into palette, materials, glow and density.
+
+OUTPUT: only a JSON object, no prose:
+{"name": string (Spanish, short),
+ "background": [r,g,b], "primary": [r,g,b] (structures, medium saturation and brightness), "accent": [r,g,b] (bright), "glowColor": [r,g,b],
+ "glow": 0..1, "density": 0..1,
+ ${Object.entries(OPTIONS).map(([k, v]) => `"${k}": one of ${JSON.stringify(v)}`).join(",\n ")},
+ "sections": [ up to 3 objects containing only the keys from block..supports that change ]}`;
+
+// Esquema obligatorio: asi el modelo no puede inventarse opciones
+const choices = Object.fromEntries(Object.entries(OPTIONS).map(([k, v]) => [k, { type: "string", enum: v }]));
+const color = { type: "array", items: { type: "integer" }, minItems: 3, maxItems: 3 };
+const SCHEMA = {
+  type: "object",
+  properties: {
+    name: { type: "string" },
+    background: color, primary: color, accent: color, glowColor: color,
+    glow: { type: "number" }, density: { type: "number" },
+    ...choices,
+    sections: { type: "array", maxItems: 3, items: { type: "object", properties: choices } },
+  },
+  required: ["name", "background", "primary", "accent", "glowColor", "glow", "density", ...Object.keys(OPTIONS)],
+};
 
 const json = (data, status = 200) => Response.json(data, { status });
-const num = (v, lo, hi, d) => (Number.isFinite(+v) ? Math.min(hi, Math.max(lo, +v)) : d);
-const pick = (v, list, d) => (list.includes(v) ? v : d);
+const num = (v, lo, hi, d) => (v !== null && v !== "" && Number.isFinite(+v) ? Math.min(hi, Math.max(lo, +v)) : d);
 const rgb = (v, d) => (Array.isArray(v) && v.length === 3 ? v.map((c, i) => Math.round(num(c, 0, 255, d[i]))) : d);
+
+function style(t) {
+  const out = {};
+  for (const [key, list] of Object.entries(OPTIONS)) if (list.includes(t?.[key])) out[key] = t[key];
+  return out;
+}
 
 function sanitize(t) {
   return {
+    ...style(t),
     name: String(t.name || "Tema").slice(0, 40),
-    background: rgb(t.background, [20, 20, 40]),
-    ground: rgb(t.ground, [10, 10, 30]),
-    line: rgb(t.line, [255, 255, 255]),
-    primary: rgb(t.primary, [60, 60, 120]),
-    secondary: rgb(t.secondary, [120, 120, 220]),
-    glow: rgb(t.glow, [0, 200, 255]),
-    air: rgb(t.air, [150, 150, 255]),
-    outline: pick(t.outline, OUTLINE, "lines"),
-    fill: pick(t.fill, FILL, "none"),
-    top: pick(t.top, TOP, "none"),
-    glowStrength: num(t.glowStrength, 0, 1, 0.6),
-    airType: pick(t.airType, AIR, "none"),
-    airDensity: num(t.airDensity, 0, 1, 0.3),
-    airScale: num(t.airScale, 0.4, 2, 1),
-    pillars: t.pillars === true,
+    background: rgb(t.background, [15, 12, 40]),
+    primary: rgb(t.primary, [70, 50, 160]),
+    accent: rgb(t.accent, [0, 220, 255]),
+    glowColor: rgb(t.glowColor, [90, 160, 255]),
+    glow: num(t.glow, 0, 1, 0.7),
+    density: num(t.density, 0, 1, 0.6),
+    sections: (Array.isArray(t.sections) ? t.sections : []).slice(0, 3).map(style),
   };
 }
 
@@ -59,7 +87,7 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (request.method !== "POST" || url.pathname !== "/decorate") {
-      return json({ ok: true, service: "decotron" });
+      return json({ ok: true, service: "decotron", version: "1.1.0" });
     }
     if (!env.DECOTRON_KEY || request.headers.get("X-Decotron-Key") !== env.DECOTRON_KEY) {
       return json({ error: "Clave incorrecta. Revisa la clave en los ajustes del mod." }, 401);
@@ -76,7 +104,10 @@ export default {
     let lastError = "";
     for (const model of MODELS) {
       try {
-        const theme = parse(await env.AI.run(model, { messages, max_tokens: 600, temperature: 0.6 }));
+        const theme = parse(await env.AI.run(model, {
+          messages, max_tokens: 2000, temperature: 0.6,
+          response_format: { type: "json_schema", json_schema: SCHEMA },
+        }));
         if (theme) return json({ theme: sanitize(theme) });
         lastError = "respuesta sin JSON";
       } catch (e) {

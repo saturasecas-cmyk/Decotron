@@ -3,7 +3,7 @@
     "gd": { "win": "2.2091", "android": "2.2091", "mac": "2.2091", "ios": "2.2091" },
     "id": "saturasecas.decotron",
     "name": "Decotron",
-    "version": "v1.0.0",
+    "version": "v1.1.0",
     "developer": "saturasecas",
     "description": "Decora niveles con IA según un prompt: una zona o el nivel entero, y copia tus decos.",
     "tags": ["editor"],
@@ -27,18 +27,13 @@
         "first-channel": {
             "type": "int",
             "name": "Primer canal de color",
-            "description": "La IA usa 4 canales de color seguidos desde este.",
-            "default": 900, "min": 1, "max": 995
+            "description": "El mod usa 8 canales de color seguidos desde este.",
+            "default": 900, "min": 1, "max": 990
         },
         "editor-layer": {
             "type": "int",
             "name": "Capa del editor para la deco",
             "default": 0, "min": 0, "max": 500
-        },
-        "glow-offset": {
-            "type": "int",
-            "name": "Distancia del glow al bloque",
-            "default": 30, "min": 0, "max": 45
         }
     }
 }
