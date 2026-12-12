@@ -11,11 +11,11 @@ namespace {
     // Capas Z de GD
     constexpr int B4 = -3, B3 = -1, B2 = 1, B1 = 3, T1 = 5;
 
-    RGB mix(RGB a, RGB b, float t) {
+    Tint mix(Tint a, Tint b, float t) {
         auto f = [&](int x, int y) { return static_cast<int>(x + (y - x) * t + .5f); };
         return { f(a.r, b.r), f(a.g, b.g), f(a.b, b.b) };
     }
-    float luma(RGB c) { return .299f * c.r + .587f * c.g + .114f * c.b; }
+    float luma(Tint c) { return .299f * c.r + .587f * c.g + .114f * c.b; }
 
     using Grid = std::pair<int, int>;
     Grid gridOf(float x, float y) {
@@ -261,9 +261,9 @@ Output generate(Spec const& spec, std::vector<Cell> const& targets,
     Ctx ctx { spec, std::mt19937(seed), {}, {}, {}, {}, spec };
 
     // Jerarquia de color: fondo oscuro, bloques medios, bordes muy claros
-    RGB bg = spec.bg;
+    Tint bg = spec.bg;
     while (luma(bg) > 75) bg = mix(bg, { 0, 0, 0 }, .2f);
-    RGB white { 255, 255, 255 }, black { 0, 0, 0 };
+    Tint white { 255, 255, 255 }, black { 0, 0, 0 };
     out.colors[FILL] = mix(spec.primary, black, .45f);
     out.colors[SHADE] = mix(spec.primary, black, .68f);
     out.colors[LINE] = mix(spec.accent, white, .7f);

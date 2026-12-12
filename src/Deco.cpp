@@ -144,7 +144,7 @@ namespace {
         return mask;
     }
 
-    void setChannel(LevelEditorLayer* editor, int id, engine::RGB c, bool blending, float opacity = 1.f) {
+    void setChannel(LevelEditorLayer* editor, int id, engine::Tint c, bool blending, float opacity = 1.f) {
         auto action = editor->m_effectManager->getColorAction(id);
         if (!action) return;
         ccColor3B color { static_cast<GLubyte>(c.r), static_cast<GLubyte>(c.g), static_cast<GLubyte>(c.b) };
@@ -170,7 +170,7 @@ engine::Spec parseTheme(matjson::Value const& v) {
         read("air", out.air);
         read("supports", out.supports);
     };
-    auto color = [&](char const* key, engine::RGB& out) {
+    auto color = [&](char const* key, engine::Tint& out) {
         auto arr = v[key].asArray();
         if (!arr || arr.unwrap().size() != 3) return;
         auto& a = arr.unwrap();

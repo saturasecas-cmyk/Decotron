@@ -40,7 +40,7 @@ int main(int argc, char** argv) {
     specs["neon"] = s;
 
     auto out = generate(specs[argc > 1 ? argv[1] : "cave"], level, level, 7, 100000);
-    auto rgb = [](RGB c) { std::printf("[%d,%d,%d]", c.r, c.g, c.b); };
+    auto rgb = [](Tint c) { std::printf("[%d,%d,%d]", c.r, c.g, c.b); };
     std::printf("{\"bg\":"); rgb(out.background);
     std::printf(",\"ground\":"); rgb(out.ground);
     std::printf(",\"line\":"); rgb(out.groundLine);

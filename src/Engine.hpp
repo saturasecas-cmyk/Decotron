@@ -9,7 +9,7 @@ namespace engine {
         int type;            // 0 solido, 1 peligro, 2 rampa
     };
 
-    struct RGB { int r, g, b; };
+    struct Tint { int r, g, b; };
 
     enum Channel { FILL, SHADE, LINE, ACCENT, GLOW, FAR, MID, DETAIL, CHANNELS };
 
@@ -35,14 +35,14 @@ namespace engine {
         std::string name = "Tema";
         std::vector<Style> sections;     // variaciones para los tramos siguientes
         float glow = 0.7f, density = 0.6f;
-        RGB bg { 15, 12, 40 }, primary { 70, 50, 160 }, accent { 0, 220, 255 }, glowColor { 90, 160, 255 };
+        Tint bg { 15, 12, 40 }, primary { 70, 50, 160 }, accent { 0, 220, 255 }, glowColor { 90, 160, 255 };
     };
 
     struct Output {
         std::vector<Item> items;
-        RGB colors[CHANNELS];
+        Tint colors[CHANNELS];
         float glowOpacity = 0.6f;
-        RGB background, ground, groundLine;
+        Tint background, ground, groundLine;
     };
 
     // targets: lo que se decora. all: todo el gameplay (para saber que caras estan al aire)
