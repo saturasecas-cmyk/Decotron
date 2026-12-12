@@ -104,7 +104,7 @@ class DecoPopup : public geode::Popup {
         auto request = web::WebRequest();
         request.header("X-Decotron-Key", key);
         request.bodyJSON(body);
-        request.timeout(std::chrono::seconds(60));
+        request.timeout(asp::Duration::fromSecs(60));
 
         m_busy = true;
         status("Pensando...");
